@@ -32,7 +32,7 @@ from app.schemas.jobs import (
     ResumeProfile,
 )
 from app.services.ai.career_summary import generate_career_summary
-from app.services.ai.matcher import enrich_match_with_openrouter, score_resume_match
+from app.services.ai.matcher import enrich_match_with_ai, score_resume_match
 from app.services.analytics.market import build_market_analytics, build_profile_recommendations
 from app.services.ingestion.pipeline import collect_jobs, list_sources
 from app.services.resume.parser import parse_resume_pdf, parse_resume_text
@@ -223,14 +223,14 @@ async def match_resume(payload: ResumeMatchRequest, enrich: bool = True) -> Matc
     base_match = score_resume_match(profile, payload.job)
     if not enrich:
         return base_match
-    return await enrich_match_with_openrouter(profile, payload.job, base_match)
+    return await enrich_match_with_ai(profile, payload.job, base_match)
 
 
 @router.post("/match/summary", response_model=CareerSummary)
 async def match_summary(payload: CareerSummaryRequest) -> CareerSummary:
-    """Summarize locally scored postings with OpenRouter."""
-    if not settings.openrouter_api_key:
-        raise HTTPException(status_code=503, detail="Career summaries are unavailable until OpenRouter is configured.")
+    """Summarize locally scored postings with the configured AI provider."""
+    if not settings.ai_configured:
+        raise HTTPException(status_code=503, detail="Career summaries require a configured AI provider.")
     try:
         return await generate_career_summary(payload)
     except httpx.HTTPStatusError as exc:
@@ -239,9 +239,9 @@ async def match_summary(payload: CareerSummaryRequest) -> CareerSummary:
             if retry_after := exc.response.headers.get("Retry-After"):
                 headers["Retry-After"] = retry_after
             raise HTTPException(429, "Career summary rate limit reached. Try again shortly.", headers=headers) from exc
-        logger.warning("OpenRouter career summary returned HTTP %s", exc.response.status_code)
+        logger.warning("Career summary provider returned HTTP %s", exc.response.status_code)
     except (httpx.RequestError, ValueError, KeyError, IndexError, TypeError) as exc:
-        logger.warning("OpenRouter career summary failed: %s", type(exc).__name__)
+        logger.warning("Career summary failed: %s", type(exc).__name__)
     raise HTTPException(status_code=502, detail="Career summary unavailable. Try again shortly.")
 
 

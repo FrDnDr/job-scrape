@@ -197,18 +197,24 @@ def _extract_required_years(description: str) -> float | None:
     return None
 
 
-# ─── OpenRouter enrichment ────────────────────────────────────────────────────
+# ─── AI enrichment ────────────────────────────────────────────────────────────
 
-async def openrouter_json(system_prompt: str, user_content: str) -> str:
+async def request_ai_json(system_prompt: str, user_content: str) -> str:
+    if settings.neon_ai_url and settings.neon_ai_token:
+        url = f"{settings.neon_ai_url.rstrip('/')}/v1/chat/completions"
+        token, model = settings.neon_ai_token, settings.neon_ai_model
+    else:
+        url = "https://openrouter.ai/api/v1/chat/completions"
+        token, model = settings.openrouter_api_key, settings.openrouter_model
     async with httpx.AsyncClient(timeout=45) as client:
         response = await client.post(
-            "https://openrouter.ai/api/v1/chat/completions",
+            url,
             headers={
-                "Authorization": f"Bearer {settings.openrouter_api_key}",
+                "Authorization": f"Bearer {token}",
                 "X-Title": "CareerLens",
             },
             json={
-                "model": settings.openrouter_model,
+                "model": model,
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_content},
@@ -221,18 +227,18 @@ async def openrouter_json(system_prompt: str, user_content: str) -> str:
 
     content = response.json()["choices"][0]["message"]["content"]
     if not isinstance(content, str):
-        raise ValueError("OpenRouter did not return text content")
+        raise ValueError("The AI provider did not return text content")
     return content
 
 
-async def enrich_match_with_openrouter(
+async def enrich_match_with_ai(
     profile: ResumeProfile,
     job: WarehouseJobPosting,
     base_match: MatchResponse,
 ) -> MatchResponse:
-    """Enrich the local match result with an AI model via OpenRouter."""
-    if not settings.openrouter_api_key:
-        logger.info("OpenRouter API key not set — returning local match only.")
+    """Enrich the local match result with the configured AI provider."""
+    if not settings.ai_configured:
+        logger.info("AI provider unavailable, returning local match only.")
         return base_match
 
     # Build quantitative context
@@ -276,7 +282,7 @@ async def enrich_match_with_openrouter(
     }
 
     try:
-        content = await openrouter_json(system_prompt, json.dumps(user_prompt))
+        content = await request_ai_json(system_prompt, json.dumps(user_prompt))
         enriched = MatchResponse.model_validate_json(content)
         logger.info(
             "OpenRouter enriched match: score %d → %d",
@@ -286,5 +292,5 @@ async def enrich_match_with_openrouter(
         return enriched
 
     except Exception as exc:
-        logger.warning("OpenRouter enrichment failed (%s) — using local match.", exc)
+        logger.warning("AI enrichment failed (%s), using local match.", type(exc).__name__)
         return base_match

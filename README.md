@@ -61,7 +61,7 @@ Use Python 3.12 or newer and Node.js 22.13+ or 24+. Keep your OpenRouter key in 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.txt
-.venv/bin/python -m uvicorn app.main:app --app-dir backend --port 8000 --lifespan off
+.venv/bin/python -m uvicorn app.main:app --app-dir backend --port 8000
 ```
 
 In a second terminal, run the dashboard from `frontend/`.
@@ -71,7 +71,25 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. Add a résumé, confirm years of experience, and choose the last 24 hours, 7 days, 14 days, 21 days, or 30 days. The dashboard ranks real listings and offers an optional AI summary. With `--lifespan off`, live search and résumé matching work without PostgreSQL. To use the warehouse, set a reachable `DATABASE_URL` and start the API with its default lifespan.
+Open http://localhost:3000. Add a résumé, confirm years of experience, and choose the last 24 hours, 7 days, 14 days, 21 days, or 30 days. The dashboard ranks real listings and offers an optional AI summary. Live search and résumé matching work without PostgreSQL. To use the warehouse, set a reachable `DATABASE_URL`.
+
+For a local warehouse without Docker, run the following from the repository root. The first warehouse request creates the SQLite file in the ignored `.local/` directory.
+
+```bash
+mkdir -p .local
+DATABASE_URL="sqlite:///$PWD/.local/job_intelligence.sqlite3" \
+  .venv/bin/python -m uvicorn app.main:app --app-dir backend --port 8000
+```
+
+Check the warehouse at `http://localhost:8000/jobs/db?limit=1`. Hosted Vercel deployments need hosted database storage for persistent warehouse data.
+
+### Run with Neon
+
+With the CLI linked to your Neon branch, run `neon deploy --env .env` to apply [neon.ts](neon.ts) and refresh the connection variables. Keep `NEON_AUTH_COOKIE_SECRET` and `WAREHOUSE_FUNCTION_SECRET` in the ignored `.env` file. Generate separate random values for the two secrets. The Neon Function needs the same warehouse secret as the Next.js server.
+
+Install dependencies in the repository root and in `frontend/`, then run `npm run build` from the root. Start FastAPI as shown above and run `npm --prefix frontend run start`. The **Account** page supports Neon sign-in and shows the live count of jobs already stored in the warehouse. The app uses the pooled database URL and retains the local SQLite option through a `DATABASE_URL` override.
+
+On Vercel, configure the Neon runtime variables in the target environment before deploying. FastAPI uses `DATABASE_URL`, `NEON_AI_GATEWAY_BASE_URL`, and `NEON_AI_GATEWAY_TOKEN`. The Next.js account and warehouse routes use `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, `NEON_BRANCH_ID`, `NEON_FUNCTION_HOST_SUFFIX`, `WAREHOUSE_FUNCTION_SECRET`, `NEON_REALTIME_URL`, and `NEON_REALTIME_SECRET`. Enter secret values directly in Vercel.
 
 ### Prerequisites
 - Docker + Docker Compose
@@ -141,11 +159,11 @@ Full interactive docs at http://localhost:8000/docs
 
 ## Deploy with Vercel Services
 
-Create or link one Vercel project with the repository root as its Root Directory and **Services** as its Framework Preset. Set `DATABASE_URL` in the Vercel project to a reachable PostgreSQL connection using the `postgresql+psycopg://` scheme. Configure `OPENROUTER_API_KEY` to enable AI features.
+Create or link one Vercel project with the repository root as its Root Directory and **Services** as its Framework Preset. For warehouse features, set `DATABASE_URL` in each Vercel environment you deploy to using a hosted PostgreSQL connection string. A localhost or Docker hostname is reachable only in local development. Redeploy after changing environment variables. Configure `OPENROUTER_API_KEY` to enable AI features.
 
 The public Next.js service serves the dashboard at `/` and forwards supported `/api/*` requests to the internal FastAPI service. Vercel injects `BACKEND_URL` into the Next.js runtime. Leave `NEXT_PUBLIC_API_URL` unset on Vercel so the browser uses the same-origin API. The proxy excludes warehouse ingestion and FastAPI documentation.
 
-For local testing, run `npx --yes vercel@latest dev --local` from the repository root with a reachable local database configured through `DATABASE_URL`. Open the URL printed by the CLI and request `/api/health` to check both services.
+For local testing, run `npx --yes vercel@latest dev --local` from the repository root. Request `/api/health` to check routing and FastAPI availability. Request `/api/jobs/db?limit=1` to check the warehouse connection separately.
 
 The **Vercel Services** GitHub Actions workflow runs tests and a frontend build on pull requests. Add `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` as GitHub Actions secrets to enable deployments. Once the workflow exists on the default branch, run it manually for a preview. Production runs require the production input and the `master` branch.
 
@@ -179,7 +197,7 @@ fact_resume_match  (id, job_posting_id, candidate_name,
 | Experience years | 25% |
 | Education level | 15% |
 
-CareerLens uses OpenRouter Chat Completions with `google/gemma-4-26b-a4b-it:free` by default. Set `OPENROUTER_API_KEY` in `.env` to enable **Generate AI summary** on the dashboard. `OPENROUTER_MODEL` overrides the default.
+CareerLens uses Neon AI Gateway when its URL and token are configured. The default Neon model is `gemini-3-flash`, which can be overridden with `NEON_AI_MODEL`. Generating summaries requires AI Gateway credits. When Neon AI variables are unset, CareerLens uses `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
 
 CareerLens scores the current search results locally and sends the structured candidate profile, scored postings, and available market skill counts to OpenRouter. The API validates the six-section JSON response, including job identities, scores, and recurring gap counts. The selected job's local score is available even when the summary request fails.
 

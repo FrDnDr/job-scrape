@@ -54,7 +54,9 @@ class CareerSummaryTests(unittest.TestCase):
     def post_with_openrouter(self, handler):
         transport = httpx.MockTransport(handler)
         client = httpx.AsyncClient(transport=transport)
-        with patch.object(settings, "openrouter_api_key", "test-key"), patch(
+        with patch.object(settings, "openrouter_api_key", "test-key"), patch.object(
+            settings, "neon_ai_token", None,
+        ), patch(
             "app.services.ai.matcher.httpx.AsyncClient", return_value=client,
         ):
             return self.client.post("/match/summary", json=self.payload)
@@ -80,6 +82,22 @@ class CareerSummaryTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json(), self.report)
 
+    def test_uses_neon_gateway_when_configured(self):
+        def complete(request):
+            self.assertEqual(str(request.url), "https://gateway.example/v1/chat/completions")
+            self.assertEqual(request.headers["Authorization"], "Bearer neon-test-token")
+            self.assertEqual(json.loads(request.content)["model"], "neon-test-model")
+            return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(self.report)}}]})
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(complete))
+        with patch.multiple(
+            settings, neon_ai_url="https://gateway.example/", neon_ai_token="neon-test-token",
+            neon_ai_model="neon-test-model", openrouter_api_key="openrouter-test-key",
+        ), patch("app.services.ai.matcher.httpx.AsyncClient", return_value=client):
+            response = self.client.post("/match/summary", json=self.payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), self.report)
+
     def test_rejects_invented_postings_and_wrong_gap_counts(self):
         for field, value in (("company", "Different Labs"), ("seen_in", "1 of 2 matched jobs")):
             with self.subTest(field=field):
@@ -98,7 +116,7 @@ class CareerSummaryTests(unittest.TestCase):
         self.assertEqual(response.headers["Retry-After"], "20")
 
     def test_local_match_works_without_openrouter(self):
-        with patch.object(settings, "openrouter_api_key", None):
+        with patch.multiple(settings, openrouter_api_key=None, neon_ai_token=None):
             unavailable = self.client.post("/match/summary", json=self.payload)
             match = self.client.post("/match?enrich=false", json={
                 "resume_text": "Python developer with 3 years of experience and a bachelor's degree",

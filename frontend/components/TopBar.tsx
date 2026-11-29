@@ -1,6 +1,7 @@
 "use client";
 
 import { RefreshCw, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
 
 interface TopBarProps {
   onEdit: () => void;
@@ -13,6 +14,7 @@ export default function TopBar({ onEdit, onRefresh, loading }: TopBarProps) {
     <header className="topbar">
       <h1>Your job matches</h1>
       <div className="topbar-actions">
+        <Link href="/account">Account</Link>
         <button
           className="icon-btn"
           onClick={onRefresh}

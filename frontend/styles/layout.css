@@ -176,3 +176,31 @@ h3 { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
   .workspace > .metrics { order: 1; margin: 20px 0 0; }
   .topbar { flex-direction: column; }
 }
+.account-page {
+  display: grid;
+  gap: 1rem;
+  max-width: 32rem;
+  margin: 3rem auto;
+  padding: 1.5rem;
+}
+
+.account-page form,
+.account-page label {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.account-page input {
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+}
+
+.onboarding-account {
+  display: block;
+  width: fit-content;
+  margin: 1rem 1rem 0 auto;
+}

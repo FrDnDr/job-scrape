@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { CareerSummaryAction, JobExplorer, MarketIntel, MetricsBar, Sidebar, TopBar } from "../components";
 import Onboarding from "../components/Onboarding";
 import { useDashboard } from "../lib/hooks/useDashboard";
@@ -73,6 +74,7 @@ export default function Page() {
 
   return (
     <>
+      {!setup && <Link className="onboarding-account" href="/account">Account</Link>}
       {setup && (
         <div hidden={Boolean(editing)}>
           <Dashboard key={setup.revision} setup={setup} onEdit={setEditing} />

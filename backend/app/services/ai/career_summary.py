@@ -2,7 +2,7 @@ import json
 from collections import Counter, defaultdict
 
 from app.schemas.jobs import CareerSummary, CareerSummaryRequest
-from app.services.ai.matcher import openrouter_json, score_resume_match
+from app.services.ai.matcher import request_ai_json, score_resume_match
 
 
 CAREER_SUMMARY_PROMPT = """You are a senior career analyst for CareerLens, a job intelligence platform.
@@ -66,7 +66,7 @@ async def generate_career_summary(payload: CareerSummaryRequest) -> CareerSummar
         "matched_jobs": sorted(matched_jobs, key=lambda job: job["match_score"], reverse=True),
         "market_snapshot": [skill.model_dump() for skill in payload.market_snapshot],
     }
-    content = await openrouter_json(CAREER_SUMMARY_PROMPT, json.dumps(context))
+    content = await request_ai_json(CAREER_SUMMARY_PROMPT, json.dumps(context))
     summary = CareerSummary.model_validate_json(content)
 
     if [item.rank for item in summary.priorities] != list(range(1, len(summary.priorities) + 1)):
