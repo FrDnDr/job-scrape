@@ -15,6 +15,7 @@ from __future__ import annotations
 import abc
 import logging
 import time
+from datetime import date, datetime
 from typing import Any
 
 import requests
@@ -23,6 +24,26 @@ from requests import Response
 from app.schemas.jobs import RawJobPosting
 
 logger = logging.getLogger(__name__)
+
+
+def posting_timestamp(value: str | None) -> datetime | None:
+    """Parse a source timestamp only if it contains a timezone."""
+    try:
+        stamp = datetime.fromisoformat((value or "").replace(" UTC", "+00:00"))
+    except ValueError:
+        return None
+    return stamp if stamp.tzinfo is not None else None
+
+
+def in_posting_window(
+    posted_at: date | None,
+    timestamp: datetime | None,
+    cutoff: date | datetime | None,
+    as_of: datetime,
+) -> bool:
+    if isinstance(cutoff, datetime):
+        return timestamp is not None and timestamp.tzinfo is not None and cutoff <= timestamp <= as_of
+    return cutoff is None or (posted_at is not None and cutoff <= posted_at <= as_of.date())
 
 
 class BaseConnector(abc.ABC):

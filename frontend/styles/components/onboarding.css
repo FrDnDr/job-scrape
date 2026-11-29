@@ -1,0 +1,101 @@
+.onboarding {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: clamp(16px, 5vw, 48px);
+}
+
+.onboarding-panel {
+  width: min(100%, 600px);
+  padding: clamp(18px, 4vw, 32px);
+}
+
+.onboarding-brand {
+  color: var(--teal-light);
+  font-weight: 700;
+}
+
+.onboarding-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 0;
+  margin: 18px 0 24px;
+  list-style: none;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.onboarding-steps [aria-current] {
+  color: var(--teal-light);
+  font-weight: 700;
+}
+
+.onboarding-form {
+  display: grid;
+  gap: 14px;
+}
+
+.onboarding-form p {
+  color: var(--text-2);
+  margin: 0;
+}
+
+.onboarding-form h1:focus {
+  outline: none;
+}
+
+.onboarding-form .field-label,
+.job-search-fields .field-label,
+.job-search-actions .field-label {
+  margin: 0;
+  min-width: 0;
+}
+
+.onboarding-form .field-label > *,
+.job-search-fields .field-label > *,
+.job-search-actions .field-label > * {
+  display: block;
+  margin-top: 6px;
+}
+
+.onboarding-skills {
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding-actions,
+.job-search-actions {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.onboarding-actions {
+  align-items: center;
+  justify-content: end;
+}
+
+.job-search-form,
+.job-search-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.job-search-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+}
+
+.job-search-form {
+  margin-bottom: 20px;
+}
+
+.job-search-message {
+  margin-top: 12px;
+}
+
+.job-board-link {
+  display: inline-flex;
+  margin-top: 12px;
+}

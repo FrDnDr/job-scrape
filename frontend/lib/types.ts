@@ -37,6 +37,21 @@ export interface MatchResponse {
   skill_overlap: number; // percentage 0–100
 }
 
+export interface CareerSummary {
+  titles_to_apply: { title: string; fit: "Strong" | "Good" | "Stretch"; reason: string }[];
+  priorities: { rank: number; action: string; why: string }[];
+  jobs_to_apply: {
+    job_title: string;
+    company: string;
+    match_score: number;
+    action: "Apply now" | "Tailor resume then apply" | "Skip for now";
+    reason: string;
+  }[];
+  gaps: { skill: string; severity: "Critical" | "Important" | "Nice-to-have"; seen_in: string }[];
+  improvements: { area: string; action: string; effort: string }[];
+  verdict: string;
+}
+
 export interface LearningRecommendation {
   skill: string;
   priority: "High" | "Medium" | "Low";
@@ -52,7 +67,19 @@ export interface AnalyticsResponse {
   learning_recommendations?: LearningRecommendation[];
 }
 
-export type JobSource = "remoteok" | "onlinejobs";
+export type JobSource = "company" | "linkedin" | "jobstreet" | "indeed" | "onlinejobs";
+export type PostingWindow = 1 | 7 | 14 | 21 | 30;
+
+export interface SearchPreferences {
+  source: JobSource;
+  query: string;
+  posted_within_days: PostingWindow;
+}
+
+export interface JobDiscoveryResponse extends JobSearchResponse {
+  matches: Record<string, MatchResponse>;
+  analytics: AnalyticsResponse;
+}
 
 export interface IngestionRequest {
   source?: JobSource;
@@ -63,11 +90,13 @@ export interface IngestionRequest {
   employment_type?: "" | "full-time" | "part-time" | "contract" | "freelance";
   salary_min?: number | null;
   salary_max?: number | null;
+  posted_within_days?: PostingWindow;
 }
 
 export interface SourceInfo {
-  name: string;
+  name: JobSource;
   connector: string;
+  configured: boolean;
 }
 
 export interface SourcesResponse {
@@ -84,11 +113,4 @@ export interface MetricItem {
   positive?: boolean;
 }
 
-export interface RoadmapItem {
-  skill: string;
-  priority: "High" | "Medium" | "Low";
-  effort: string;
-  resources?: string[];
-}
-
-export type NavSection = "jobs" | "match" | "market" | "roadmap";
+export type NavSection = "jobs" | "market";

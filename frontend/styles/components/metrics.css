@@ -1,7 +1,7 @@
 /* ─── Metrics bar ───────────────────────────────────────────────────────────── */
 .metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 24px;
 }
@@ -41,10 +41,6 @@
 .metric-trend.positive { color: var(--teal-light); }
 .metric-trend.negative { color: var(--red); }
 
-@media (max-width: 900px) {
-  .metrics { grid-template-columns: 1fr 1fr; }
-}
-
 @media (max-width: 600px) {
-  .metrics { grid-template-columns: 1fr 1fr; }
+  .metrics { grid-template-columns: minmax(0, 1fr); }
 }

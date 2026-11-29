@@ -1,5 +1,6 @@
 import unittest
-from datetime import date
+from datetime import date, timedelta
+from unittest.mock import patch
 
 from app.connectors.onlinejobs import OnlineJobsConnector
 
@@ -89,12 +90,19 @@ class OnlineJobsConnectorTests(unittest.TestCase):
                 )
 
     def test_fetch_uses_path_pagination_with_same_search_params(self) -> None:
-        html = LISTING_HTML.replace("98765", "98766")
-        connector = RecordingOnlineJobsConnector(html)
+        connector = RecordingOnlineJobsConnector(LISTING_HTML)
+        fetch = connector._get_with_retry
 
-        jobs = connector.fetch("bookkeeper", limit=2)
+        def fetch_pages(url, **kwargs):
+            response = fetch(url, **kwargs)
+            if url.endswith("/2"):
+                response.text += LISTING_HTML.replace("98765", "98766")
+            return response
 
-        self.assertEqual(len(jobs), 2)
+        with patch.object(connector, "_get_with_retry", side_effect=fetch_pages):
+            jobs = connector.fetch("bookkeeper", limit=2)
+
+        self.assertEqual([job.source_job_id for job in jobs], ["98765", "98766"])
         self.assertEqual(connector.requests[0][0], connector.base_url)
         self.assertEqual(connector.requests[1][0], f"{connector.base_url}/2")
         self.assertNotIn("page", connector.requests[1][1])
@@ -114,6 +122,32 @@ class OnlineJobsConnectorTests(unittest.TestCase):
         self.assertIn("Full Time", jobs[0].description)
         self.assertEqual(jobs[0].skills, ["Python", "Django"])
         self.assertEqual(jobs[0].posted_at, date(2026, 1, 15))
+
+    def test_fetch_reads_first_page_wrapped_cards_and_iso_posting_dates(self) -> None:
+        today = date.today()
+        html = f"""
+        <div class="results">
+          <a href="/jobseekers/job/data-analyst-1772617">
+            <div class="jobpost-cat-box latest-job-post">
+              <h4>Data Analyst</h4>
+              <span class="badge full-time">Full Time</span>
+              <p>Posted on {today.isoformat()} 10:25:44</p>
+              <div class="desc">Build reporting dashboards with SQL.
+                <a href="/jobseekers/job/data-analyst-1772617">See More</a>
+              </div>
+            </div>
+          </a>
+        </div>
+        """
+        connector = RecordingOnlineJobsConnector(html)
+        jobs = connector.fetch("data analyst", limit=1, posted_since=today)
+
+        self.assertEqual(len(connector.requests), 1)
+        self.assertEqual([job.source_job_id for job in jobs], ["1772617"])
+        self.assertEqual(jobs[0].title, "Data Analyst")
+        self.assertEqual(jobs[0].posted_at, today)
+        self.assertEqual(jobs[0].posted_timestamp.utcoffset(), timedelta(hours=8))
+        self.assertIn("SQL", jobs[0].description)
 
 
 if __name__ == "__main__":

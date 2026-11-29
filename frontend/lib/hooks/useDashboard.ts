@@ -1,18 +1,14 @@
-// ─── useDashboard — all dashboard data-fetching & state ──────────────────────
-
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { fetchAnalytics, fetchJobs } from "../api";
-import { sampleAnalytics, sampleJobs } from "../sample-data";
+import { useEffect, useState } from "react";
+import { discoverJobs } from "../api";
+import { postingWindowLabel } from "../job-search";
 import type {
   AnalyticsResponse,
-  IngestionRequest,
-  JobSource,
-  MatchResponse,
+  JobDiscoveryResponse,
   MetricItem,
   ResumeProfile,
-  WarehouseJobPosting,
+  SearchPreferences,
 } from "../types";
 
 const EMPTY_ANALYTICS: AnalyticsResponse = {
@@ -23,100 +19,58 @@ const EMPTY_ANALYTICS: AnalyticsResponse = {
   learning_recommendations: [],
 };
 
-export interface DashboardState {
-  jobs: WarehouseJobPosting[];
-  analytics: AnalyticsResponse;
-  profile: ResumeProfile | null;
-  matchResult: MatchResponse | null;
-  loading: boolean;
-  error: string | null;
-  usingDemoData: boolean;
-  metrics: MetricItem[];
-  activeSource: JobSource;
-  setProfile: (profile: ResumeProfile) => void;
-  setMatchResult: (match: MatchResponse) => void;
-  loadData: (opts?: Partial<IngestionRequest>) => Promise<void>;
-  setActiveSource: (source: JobSource) => void;
-}
-
-export function useDashboard(): DashboardState {
-  const [jobs, setJobs] = useState<WarehouseJobPosting[]>([]);
-  const [analytics, setAnalytics] = useState<AnalyticsResponse>(EMPTY_ANALYTICS);
-  const [profile, setProfile] = useState<ResumeProfile | null>(null);
-  const [matchResult, setMatchResult] = useState<MatchResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [usingDemoData, setUsingDemoData] = useState(false);
-  const [activeSource, setActiveSource] = useState<JobSource>("remoteok");
-
-  const loadData = useCallback(
-    async (opts: Partial<IngestionRequest> = {}) => {
-      setLoading(true);
-      setError(null);
-      const source = (opts.source ?? activeSource) as JobSource;
-      const query = opts.query ?? "data engineer";
-      const limit = opts.limit ?? 20;
-      try {
-        const [jobsRes, analyticsRes] = await Promise.all([
-          fetchJobs(query, source, limit),
-          fetchAnalytics(query, source, 50),
-        ]);
-        setJobs(jobsRes.jobs);
-        setAnalytics(analyticsRes);
-        setUsingDemoData(false);
-      } catch (e) {
-        // Backend offline — fall back to demo data with a visible notice
-        setJobs(sampleJobs);
-        setAnalytics(sampleAnalytics);
-        setUsingDemoData(true);
-        setError((e as Error).message);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [activeSource],
-  );
+export function useDashboard(profile: ResumeProfile, initialSearch: SearchPreferences) {
+  const [attempt, setAttempt] = useState({ id: 0, search: initialSearch });
+  const [settled, setSettled] = useState<{
+    id: number;
+    result?: JobDiscoveryResponse;
+    error?: string;
+  } | null>(null);
 
   useEffect(() => {
-    loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const controller = new AbortController();
+    // Let the development-mode effect cleanup cancel before starting a scrape.
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      discoverJobs(profile, attempt.search, controller.signal)
+        .then((result) => {
+          if (!controller.signal.aborted) setSettled({ id: attempt.id, result });
+        })
+        .catch((error: Error) => {
+          if (!controller.signal.aborted) {
+            setSettled({
+              id: attempt.id,
+              error: error instanceof TypeError ? "Unable to connect to the job search API." : error.message || "The job search failed.",
+            });
+          }
+        });
+    });
+    return () => controller.abort();
+  }, [attempt, profile]);
 
-  const metrics: MetricItem[] = [
-    { label: "Jobs collected", value: jobs.length.toLocaleString(), trend: "live", positive: true },
-    {
-      label: "Tracked skills",
-      value: analytics.top_skills.length,
-      trend: `from ${activeSource === "onlinejobs" ? "OnlineJobs.ph" : "RemoteOK"}`,
-      positive: true,
-    },
-    {
-      label: "Match score",
-      value: matchResult ? `${matchResult.match_score}%` : "—",
-      trend: matchResult ? matchResult.recommendation.split(" ").slice(0, 3).join(" ") : "Upload resume",
-      positive: matchResult ? matchResult.match_score >= 65 : true,
-    },
-    {
-      label: "Skill overlap",
-      value: matchResult ? `${matchResult.skill_overlap.toFixed(0)}%` : "—",
-      trend: matchResult ? `${matchResult.strengths.length} matched` : "—",
-      positive: true,
-    },
-  ];
+  const current = settled?.id === attempt.id ? settled : null;
+  const jobs = current?.result?.jobs ?? [];
+  const matches = current?.result?.matches ?? {};
+  const analytics = current?.result?.analytics ?? EMPTY_ANALYTICS;
+  const bestMatch = jobs[0] ? matches[jobs[0].source_job_id] : undefined;
+  const matchedSkills = bestMatch?.strengths.length ?? 0;
+  const metrics: MetricItem[] = current?.result ? [
+    { label: "Listings found", value: jobs.length.toLocaleString(), trend: postingWindowLabel(attempt.search.posted_within_days) },
+    { label: "Best match", value: bestMatch ? `${bestMatch.match_score}%` : "—", trend: bestMatch ? jobs[0].title : "No match available" },
+    { label: "Skill overlap", value: bestMatch ? `${bestMatch.skill_overlap.toFixed(0)}%` : "—", trend: bestMatch ? `${matchedSkills} matched skill${matchedSkills === 1 ? "" : "s"}` : "No match available" },
+  ] : [];
 
   return {
     jobs,
+    matches,
     analytics,
-    profile,
-    matchResult,
-    loading,
-    error,
-    usingDemoData,
+    loading: !current,
+    error: current?.error,
+    search: attempt.search,
+    requestId: attempt.id,
     metrics,
-    activeSource,
-    setProfile,
-    setMatchResult,
-    loadData,
-    setActiveSource,
+    loadData: (search: SearchPreferences = attempt.search) => {
+      setAttempt((previous) => ({ id: previous.id + 1, search }));
+    },
   };
 }

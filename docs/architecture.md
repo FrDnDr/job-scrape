@@ -5,9 +5,9 @@ The platform follows a layered data-engineering architecture.
 ## Layers
 
 1. Job collection service
-   - Source adapters live under `backend/app/services/ingestion/sources`.
-   - The initial adapters are `sample` and `remoteok`.
-   - New job boards should implement the `JobSource` protocol.
+   - Source adapters live under `backend/app/connectors`.
+   - Public company feeds and OnlineJobs.ph work without a search API key. LinkedIn, JobStreet, and Indeed use an optional SerpApi integration.
+   - New connectors extend `BaseConnector`.
 
 2. ETL service
    - `skills.py` extracts and normalizes known skills.
@@ -31,7 +31,8 @@ The platform follows a layered data-engineering architecture.
    - Aggregates top skills, top-paying skills, common technologies, and simple trend periods.
 
 7. Dashboard
-   - Next.js shell for job exploration, match summaries, market intelligence, and learning recommendations.
+   - Onboarding parses a résumé, confirms experience, and collects job search preferences.
+   - The dashboard fetches one set of dated listings for local ranking and market metrics. A separate button generates the OpenRouter summary.
 
 ## Extension Points
 

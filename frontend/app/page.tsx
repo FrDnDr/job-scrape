@@ -1,117 +1,91 @@
 "use client";
 
 import { useState } from "react";
-import {
-  JobExplorer,
-  LearningRoadmap,
-  MarketIntel,
-  MetricsBar,
-  ResumeMatch,
-  Sidebar,
-  TopBar,
-} from "../components";
+import { CareerSummaryAction, JobExplorer, MarketIntel, MetricsBar, Sidebar, TopBar } from "../components";
+import Onboarding from "../components/Onboarding";
 import { useDashboard } from "../lib/hooks/useDashboard";
-import type { NavSection } from "../lib/types";
+import type { NavSection, ResumeProfile, SearchPreferences } from "../lib/types";
 
-export default function Dashboard() {
+interface Setup {
+  profile: ResumeProfile;
+  search: SearchPreferences;
+  revision: number;
+}
+
+function Dashboard({ setup, onEdit }: { setup: Setup; onEdit: (search: SearchPreferences) => void }) {
   const [activeSection, setActiveSection] = useState<NavSection>("jobs");
-  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const dashboard = useDashboard(setup.profile, setup.search);
 
-  const {
-    jobs,
-    analytics,
-    loading,
-    error,
-    usingDemoData,
-    metrics,
-    matchResult,
-    activeSource,
-    setProfile,
-    setMatchResult,
-    setActiveSource,
-    loadData,
-  } = useDashboard();
-
-  const scrollToSection = (section: NavSection) => {
+  function scrollToSection(section: NavSection) {
     setActiveSection(section);
     document.getElementById(section)?.scrollIntoView({ behavior: "smooth" });
-  };
+  }
 
   return (
     <main className="shell">
       <Sidebar active={activeSection} onNavigate={scrollToSection} />
-
       <section className="workspace">
-        <TopBar
-          onUploadResume={() => scrollToSection("match")}
-          onRefresh={() => loadData({ source: activeSource })}
-          loading={loading}
-        />
-
-        {/* Demo-data notice */}
-        {usingDemoData && !bannerDismissed && (
-          <div className="demo-banner" role="alert">
-            <span>
-              ⚠️ <strong>Demo data</strong> — backend offline.{" "}
-              {error && <em style={{ opacity: 0.75 }}>{error}</em>}
-            </span>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button
-                className="banner-btn"
-                onClick={() => loadData({ source: activeSource })}
-                disabled={loading}
-              >
-                Retry
-              </button>
-              <button
-                className="banner-btn secondary"
-                onClick={() => setBannerDismissed(true)}
-                aria-label="Dismiss banner"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        )}
-
-        <MetricsBar items={metrics} />
-
+        <TopBar onEdit={() => onEdit(dashboard.search)} onRefresh={() => dashboard.loadData()} loading={dashboard.loading} />
+        {dashboard.metrics.length > 0 && <MetricsBar items={dashboard.metrics} />}
         <div className="content-grid">
-          {/* ── Left column: full-height job explorer ── */}
           <div className="col-main" id="jobs">
             <JobExplorer
-              jobs={jobs}
-              activeSource={activeSource}
-              loading={loading}
-              onSourceChange={(src) => {
-                setActiveSource(src);
-                loadData({ source: src });
-              }}
-              onSearch={(opts) => loadData(opts)}
-            />
+              jobs={dashboard.jobs}
+              matches={dashboard.matches}
+              search={dashboard.search}
+              onSearch={dashboard.loadData}
+              loading={dashboard.loading}
+              error={dashboard.error}
+            >
+              {dashboard.jobs.length > 0 && (
+                <CareerSummaryAction
+                  key={dashboard.requestId}
+                  profile={setup.profile}
+                  jobs={dashboard.jobs}
+                  topSkills={dashboard.analytics.top_skills}
+                />
+              )}
+            </JobExplorer>
           </div>
-
-          {/* ── Right column: stacked panels ── */}
           <div className="col-side">
-            <div id="match">
-              <ResumeMatch
-                jobs={jobs}
-                onProfileLoaded={setProfile}
-                onMatchResult={setMatchResult}
-              />
-            </div>
-            <div id="market">
-              <MarketIntel data={analytics} />
-            </div>
-            <div id="roadmap">
-              <LearningRoadmap
-                items={[]}
-                missingSkills={matchResult?.missing_skills}
-              />
-            </div>
+            <MarketIntel
+              skills={dashboard.analytics.top_skills}
+              search={dashboard.search}
+              listingCount={dashboard.jobs.length}
+              loading={dashboard.loading}
+              searchFailed={dashboard.error !== undefined}
+            />
           </div>
         </div>
       </section>
     </main>
+  );
+}
+
+export default function Page() {
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const [editing, setEditing] = useState<SearchPreferences | null>(null);
+
+  function complete(profile: ResumeProfile, search: SearchPreferences) {
+    setSetup((previous) => ({ profile, search, revision: (previous?.revision ?? 0) + 1 }));
+    setEditing(null);
+  }
+
+  return (
+    <>
+      {setup && (
+        <div hidden={Boolean(editing)}>
+          <Dashboard key={setup.revision} setup={setup} onEdit={setEditing} />
+        </div>
+      )}
+      {(!setup || editing) && (
+        <Onboarding
+          initialProfile={setup?.profile}
+          initialSearch={editing ?? undefined}
+          onComplete={complete}
+          onCancel={editing ? () => setEditing(null) : undefined}
+        />
+      )}
+    </>
   );
 }

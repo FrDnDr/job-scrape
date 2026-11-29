@@ -97,15 +97,23 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--bg-2);
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: border-color 0.2s, transform 0.15s, box-shadow 0.2s;
   outline: none;
 }
 
-.job-card:hover, .job-card:focus-visible {
+.job-card:hover {
   border-color: var(--teal-dark);
   transform: translateX(3px);
   box-shadow: -3px 0 0 0 var(--teal), var(--shadow-sm);
+}
+
+.job-card:focus-visible {
+  outline: 2px solid var(--teal-light);
+  outline-offset: -2px;
 }
 
 .job-main {
@@ -116,37 +124,21 @@
   margin-bottom: 10px;
 }
 
-.job-info h3 { font-size: 15px; font-weight: 700; margin-bottom: 4px; color: var(--text); }
-.job-info p  { font-size: 12px; color: var(--text-3); margin: 0; }
+.job-info strong { display: block; font-size: 15px; margin-bottom: 4px; }
 
 .job-card-salary {
-  color: var(--teal-light) !important;
+  color: var(--teal-light);
+  font-size: 12px;
   font-weight: 700;
 }
 
 .job-card-description {
+  display: block;
   margin: 0 0 12px;
   color: var(--text-2);
   font-size: 13px;
   line-height: 1.55;
 }
-
-.save-btn {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--text-3);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
-}
-
-.save-btn:hover { border-color: var(--teal); color: var(--teal); }
-.save-btn.saved { border-color: var(--teal); color: var(--teal); background: var(--teal-glow); }
 
 .job-meta {
   display: flex;
@@ -274,30 +266,26 @@
 }
 
 /* ─── Job detail overlay ────────────────────────────────────────────────────── */
-.job-detail-overlay {
-  position: fixed;
-  inset: 0;
+.job-detail::backdrop {
   background: var(--overlay);
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   backdrop-filter: blur(6px);
-  animation: fade-in 0.2s ease;
 }
 
 .job-detail {
-  position: relative;
+  margin: auto;
   width: min(560px, 92vw);
-  max-height: 80vh;
+  max-height: 86dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   background: var(--panel);
+  color: var(--text);
   border: 1px solid var(--line-hover);
   border-radius: var(--radius);
-  padding: 28px;
   box-shadow: var(--shadow-lg);
-  animation: slide-up 0.25s ease;
 }
+
+.job-detail-content { position: relative; padding: clamp(16px, 5vw, 28px); }
 
 .close-btn {
   position: absolute;
@@ -318,11 +306,12 @@
 
 .close-btn:hover { border-color: var(--red); color: var(--red); }
 
-.job-detail h2 { margin-bottom: 4px; font-size: 20px; }
+.job-detail h2 { margin-bottom: 4px; padding-right: 32px; font-size: 20px; }
 .job-detail-company { color: var(--text-3); margin-bottom: 4px; }
 .job-detail-location { color: var(--text-3); font-size: 12px; }
 .job-detail-salary { color: var(--teal-light); font-weight: 700; margin: 10px 0; }
 .job-detail-desc { color: var(--text-2); font-size: 13px; line-height: 1.7; margin-top: 12px; }
+.job-detail .skill-row { margin-top: 16px; }
 
 .apply-link {
   display: inline-flex;

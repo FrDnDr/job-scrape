@@ -8,14 +8,21 @@ Frontend calls: /jobs, /ingest, /analytics, /match, /resume/upload, etc.
 from __future__ import annotations
 
 import logging
+from datetime import date
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+import httpx
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.schemas.jobs import (
     AnalyticsResponse,
+    CareerSummary,
+    CareerSummaryRequest,
     IngestionRequest,
+    JobDiscoveryRequest,
+    JobDiscoveryResponse,
     JobSearchResponse,
     LearningRecommendation,
     MatchResponse,
@@ -24,6 +31,7 @@ from app.schemas.jobs import (
     ResumeParseRequest,
     ResumeProfile,
 )
+from app.services.ai.career_summary import generate_career_summary
 from app.services.ai.matcher import enrich_match_with_openrouter, score_resume_match
 from app.services.analytics.market import build_market_analytics, build_profile_recommendations
 from app.services.ingestion.pipeline import collect_jobs, list_sources
@@ -41,7 +49,7 @@ def get_sources() -> dict:
     """List all available job data sources and their connector info."""
     return {
         "sources": list_sources(),
-        "default": "remoteok",
+        "default": "company",
     }
 
 
@@ -65,6 +73,8 @@ def ingest_jobs(
         filters["experience_level"] = payload.experience_level
     if payload.employment_type:
         filters["employment_type"] = payload.employment_type
+    if payload.posted_within_days:
+        filters["posted_within_days"] = payload.posted_within_days
 
     try:
         jobs = collect_jobs(payload.source, payload.query, payload.limit, **filters)
@@ -88,11 +98,12 @@ def ingest_jobs(
 
 @router.get("/jobs", response_model=JobSearchResponse)
 def list_jobs(
-    query: str = "data engineer",
-    source: str = "remoteok",
-    limit: int = 20,
+    query: str = "",
+    source: str = "company",
+    limit: int = Query(default=20, ge=1, le=100),
     remote_only: bool = False,
     experience_level: str = "",
+    posted_within_days: int | None = Query(default=None, ge=1, le=30),
 ) -> JobSearchResponse:
     """Live-scrape jobs from the given source (not from the warehouse DB)."""
     filters = {}
@@ -100,6 +111,8 @@ def list_jobs(
         filters["remote_only"] = True
     if experience_level:
         filters["experience_level"] = experience_level
+    if posted_within_days:
+        filters["posted_within_days"] = posted_within_days
 
     try:
         jobs = collect_jobs(source, query, limit, **filters)
@@ -109,6 +122,22 @@ def list_jobs(
         raise HTTPException(status_code=502, detail=f"Source unavailable: {exc}") from exc
 
     return JobSearchResponse(jobs=jobs)
+
+
+@router.post("/jobs/discover", response_model=JobDiscoveryResponse)
+def discover_jobs(payload: JobDiscoveryRequest) -> JobDiscoveryResponse:
+    """Retrieve one live set of jobs, then score that set and compute its analytics."""
+    try:
+        jobs = collect_jobs(
+            payload.source, payload.query, payload.limit,
+            posted_within_days=payload.posted_within_days,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    matches = {job.source_job_id: score_resume_match(payload.profile, job) for job in jobs}
+    jobs.sort(key=lambda job: (matches[job.source_job_id].match_score, job.posted_at or date.min), reverse=True)
+    return JobDiscoveryResponse(jobs=jobs, matches=matches, analytics=build_market_analytics(jobs, payload.profile))
 
 
 @router.get("/jobs/db", response_model=JobSearchResponse)
@@ -184,7 +213,7 @@ async def upload_resume(file: UploadFile = File(...)) -> ResumeProfile:
 # ─── AI Matching ──────────────────────────────────────────────────────────────
 
 @router.post("/match", response_model=MatchResponse)
-async def match_resume(payload: ResumeMatchRequest) -> MatchResponse:
+async def match_resume(payload: ResumeMatchRequest, enrich: bool = True) -> MatchResponse:
     """
     Score a resume against a specific job posting.
 
@@ -192,7 +221,28 @@ async def match_resume(payload: ResumeMatchRequest) -> MatchResponse:
     """
     profile = parse_resume_text(payload.resume_text)
     base_match = score_resume_match(profile, payload.job)
+    if not enrich:
+        return base_match
     return await enrich_match_with_openrouter(profile, payload.job, base_match)
+
+
+@router.post("/match/summary", response_model=CareerSummary)
+async def match_summary(payload: CareerSummaryRequest) -> CareerSummary:
+    """Summarize locally scored postings with OpenRouter."""
+    if not settings.openrouter_api_key:
+        raise HTTPException(status_code=503, detail="Career summaries are unavailable until OpenRouter is configured.")
+    try:
+        return await generate_career_summary(payload)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 429:
+            headers = {}
+            if retry_after := exc.response.headers.get("Retry-After"):
+                headers["Retry-After"] = retry_after
+            raise HTTPException(429, "Career summary rate limit reached. Try again shortly.", headers=headers) from exc
+        logger.warning("OpenRouter career summary returned HTTP %s", exc.response.status_code)
+    except (httpx.RequestError, ValueError, KeyError, IndexError, TypeError) as exc:
+        logger.warning("OpenRouter career summary failed: %s", type(exc).__name__)
+    raise HTTPException(status_code=502, detail="Career summary unavailable. Try again shortly.")
 
 
 # ─── Analytics ────────────────────────────────────────────────────────────────
@@ -200,8 +250,8 @@ async def match_resume(payload: ResumeMatchRequest) -> MatchResponse:
 @router.get("/analytics", response_model=AnalyticsResponse)
 def analytics(
     query: str = "data",
-    source: str = "remoteok",
-    limit: int = 50,
+    source: str = "company",
+    limit: int = Query(default=50, ge=1, le=100),
 ) -> AnalyticsResponse:
     """Fetch live jobs and compute market analytics."""
     try:

@@ -14,11 +14,11 @@ Returns service status.
 
 ## Ingest Jobs
 
-`POST /api/ingest`
+`POST /ingest`
 
 ```json
 {
-  "source": "sample",
+  "source": "company",
   "query": "data engineer",
   "limit": 20
 }
@@ -26,20 +26,38 @@ Returns service status.
 
 Fetches jobs from a source, normalizes them, stores them in PostgreSQL, and returns the normalized postings.
 
-Supported sources:
+Supported sources are `company`, `linkedin`, `jobstreet`, `indeed`, and `onlinejobs`. Call `GET /sources` for configuration status.
 
-- `sample`
-- `remoteok`
+## Live job search
 
-## Sample Job Search
+`GET /jobs?source=company&query=data&limit=20&posted_within_days=14`
 
-`GET /api/jobs?query=data&limit=20`
+Returns normalized live jobs without writing to the database.
 
-Returns normalized sample jobs without writing to the database.
+## Onboarding results
+
+`POST /jobs/discover`
+
+```json
+{
+  "source": "company",
+  "query": "data analyst",
+  "posted_within_days": 14,
+  "profile": {
+    "skills": ["python", "sql"],
+    "technologies": ["python", "sql"],
+    "years_experience": 3
+  }
+}
+```
+
+The supported windows are the last 24 hours (`posted_within_days: 1`), 7 days, 14 days, 21 days, and 30 days. The 24-hour filter requires a timestamp or a sub-day posting age from the source. OnlineJobs.ph listing times without a timezone are interpreted as Philippine time.
+
+The response contains `jobs` in match order, `matches` keyed by source job ID, and `analytics` from those same listings. The dashboard calls `POST /match/summary` only when the user requests an AI summary.
 
 ## Resume Parse
 
-`POST /api/resume/parse-text`
+`POST /resume/parse-text`
 
 ```json
 {
@@ -60,20 +78,20 @@ Accepts resume text and returns:
 
 ## Resume Upload
 
-`POST /api/resume/upload`
+`POST /resume/upload`
 
 Accepts `.pdf` or text files as multipart form data.
 
 ## Match
 
-`POST /api/match`
+`POST /match`
 
 ```json
 {
   "resume_text": "Jane Candidate\nPython SQL PostgreSQL\n3 years experience",
   "job": {
-    "source": "sample",
-    "source_job_id": "sample-data-engineer-001",
+    "source": "company",
+    "source_job_id": "example:data-engineer-001",
     "url": "https://example.com/jobs/data-engineer",
     "title": "Data Engineer",
     "company": "Northstar Analytics",
@@ -92,6 +110,6 @@ Returns match score, strengths, missing skills, and recommendation.
 
 ## Analytics
 
-`GET /api/analytics?query=data&limit=50`
+`GET /analytics?query=data&limit=50`
 
 Returns top skills, top-paying skills, common technologies, and trend buckets.

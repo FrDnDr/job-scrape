@@ -6,11 +6,5 @@ Each connector is responsible for:
 - Pagination, retry handling, and rate limiting
 - Parsing platform-specific HTML / JSON into RawJobPosting records
 
-Available connectors:
-    remoteok    — RemoteOK JSON API
-    onlinejobs  — OnlineJobs.ph HTML scraper (primary PH target)
-
-Usage:
-    from app.connectors.remoteok import RemoteOKConnector
-    from app.connectors.onlinejobs import OnlineJobsConnector
+Connectors cover public company job boards, search provider listings, and OnlineJobs.ph.
 """
