@@ -1,20 +1,17 @@
 "use client";
 
-import { FileText, RefreshCw } from "lucide-react";
+import { RefreshCw, SlidersHorizontal } from "lucide-react";
 
 interface TopBarProps {
-  onUploadResume: () => void;
+  onEdit: () => void;
   onRefresh: () => void;
   loading?: boolean;
 }
 
-export default function TopBar({ onUploadResume, onRefresh, loading }: TopBarProps) {
+export default function TopBar({ onEdit, onRefresh, loading }: TopBarProps) {
   return (
     <header className="topbar">
-      <div>
-        <p className="eyebrow">Portfolio MVP</p>
-        <h1>AI-Powered Job Intelligence</h1>
-      </div>
+      <h1>Your job matches</h1>
       <div className="topbar-actions">
         <button
           className="icon-btn"
@@ -25,9 +22,9 @@ export default function TopBar({ onUploadResume, onRefresh, loading }: TopBarPro
         >
           <RefreshCw size={18} className={loading ? "spin" : ""} />
         </button>
-        <button className="primary" onClick={onUploadResume} id="upload-resume-btn">
-          <FileText size={18} />
-          Upload Resume
+        <button className="primary" onClick={onEdit}>
+          <SlidersHorizontal size={18} />
+          Edit preferences
         </button>
       </div>
     </header>

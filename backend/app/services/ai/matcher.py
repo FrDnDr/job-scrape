@@ -3,7 +3,7 @@ matcher.py — AI resume-to-job matching engine.
 
 Two-stage matching:
     1. Local scoring using spec-aligned weights (Skills 60%, Experience 25%, Education 15%)
-    2. Optional AI enrichment via OpenRouter (DeepSeek / Qwen / Gemini / Claude)
+    2. Optional AI enrichment via OpenRouter
 
 Feature vector is built by preprocessing.feature_generator and included in the
 AI prompt to give the model quantitative grounding.
@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
+
+import httpx
 
 from app.core.config import settings
 from app.preprocessing.feature_generator import generate_features
@@ -133,7 +135,7 @@ def score_resume_match(
         experience_score = 1.0
     elif features.experience_met is False:
         # Partial credit proportional to how close they are
-        if profile.years_experience and required_years:
+        if profile.years_experience is not None and required_years:
             experience_score = min(profile.years_experience / required_years, 1.0) * 0.8
         else:
             experience_score = 0.4
@@ -197,25 +199,41 @@ def _extract_required_years(description: str) -> float | None:
 
 # ─── OpenRouter enrichment ────────────────────────────────────────────────────
 
+async def openrouter_json(system_prompt: str, user_content: str) -> str:
+    async with httpx.AsyncClient(timeout=45) as client:
+        response = await client.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {settings.openrouter_api_key}",
+                "X-Title": "CareerLens",
+            },
+            json={
+                "model": settings.openrouter_model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_content},
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.2,
+            },
+        )
+        response.raise_for_status()
+
+    content = response.json()["choices"][0]["message"]["content"]
+    if not isinstance(content, str):
+        raise ValueError("OpenRouter did not return text content")
+    return content
+
+
 async def enrich_match_with_openrouter(
     profile: ResumeProfile,
     job: WarehouseJobPosting,
     base_match: MatchResponse,
 ) -> MatchResponse:
-    """
-    Enrich the local match result with an AI model via OpenRouter.
-
-    Supported models (configured via OPENROUTER_MODEL env var):
-        deepseek/deepseek-chat (default)
-        qwen/qwen-2.5-72b-instruct
-        google/gemini-flash-1.5
-        anthropic/claude-3-haiku
-    """
+    """Enrich the local match result with an AI model via OpenRouter."""
     if not settings.openrouter_api_key:
         logger.info("OpenRouter API key not set — returning local match only.")
         return base_match
-
-    import httpx
 
     # Build quantitative context
     required_edu = _detect_required_education(job.description)
@@ -236,7 +254,7 @@ async def enrich_match_with_openrouter(
     )
 
     user_prompt = {
-        "candidate_profile": profile.model_dump(),
+        "candidate_profile": profile.model_dump(exclude={"candidate_name", "resume_text"}),
         "job_posting": {
             "title": job.title,
             "company": job.company,
@@ -258,28 +276,7 @@ async def enrich_match_with_openrouter(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {settings.openrouter_api_key}",
-                    "Content-Type": "application/json",
-                    "HTTP-Referer": "https://careerlens.io",
-                    "X-Title": "CareerLens — AI Job Intelligence",
-                },
-                json={
-                    "model": settings.openrouter_model,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": json.dumps(user_prompt)},
-                    ],
-                    "response_format": {"type": "json_object"},
-                    "temperature": 0.3,
-                },
-            )
-            response.raise_for_status()
-
-        content = response.json()["choices"][0]["message"]["content"]
+        content = await openrouter_json(system_prompt, json.dumps(user_prompt))
         enriched = MatchResponse.model_validate_json(content)
         logger.info(
             "OpenRouter enriched match: score %d → %d",

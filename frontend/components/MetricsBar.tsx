@@ -2,9 +2,7 @@
 
 import type { MetricItem } from "../lib/types";
 
-interface MetricCardProps extends MetricItem {}
-
-function MetricCard({ label, value, trend, positive = true }: MetricCardProps) {
+function MetricCard({ label, value, trend, positive = true }: MetricItem) {
   return (
     <div className="metric">
       <span className="metric-label">{label}</span>
@@ -20,7 +18,7 @@ interface MetricsBarProps {
 
 export default function MetricsBar({ items }: MetricsBarProps) {
   return (
-    <section className="metrics" aria-label="Platform metrics">
+    <section className="metrics" aria-label="Search metrics">
       {items.map((item) => (
         <MetricCard key={item.label} {...item} />
       ))}

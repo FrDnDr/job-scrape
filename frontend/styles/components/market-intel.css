@@ -1,22 +1,26 @@
-/* ─── Market Intelligence ────────────────────────────────────────────────────── */
-.chart-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
+.market-panel { overflow-wrap: anywhere; }
+
+.insight-scope {
+  color: var(--text-2);
+  font-size: 12px;
+  margin: 4px 0 16px;
 }
 
-.chart-block { overflow: hidden; }
-.chart-block.full-col { grid-column: 1 / -1; }
-
-.chart-title {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-3);
-  margin-bottom: 10px;
-  font-weight: 700;
+.insight-skills {
+  list-style: none;
+  margin-top: 8px;
 }
 
-@media (max-width: 900px) {
-  .chart-grid { grid-template-columns: 1fr; }
+.insight-skills li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.insight-skills strong {
+  flex-shrink: 0;
+  color: var(--teal-light);
+  font-size: 12px;
 }

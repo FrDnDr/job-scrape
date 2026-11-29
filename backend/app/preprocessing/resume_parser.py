@@ -10,6 +10,9 @@ Extends basic skill/experience detection with:
 import re
 from io import BytesIO
 
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
+
 from app.preprocessing.skill_extractor import extract_skills
 
 
@@ -91,17 +94,11 @@ def parse_resume_text(text: str) -> dict:
 
 
 def parse_resume_pdf(content: bytes) -> dict:
-    """
-    Parse a PDF resume and return a structured dict (same shape as parse_resume_text).
-    Requires pdfplumber.
-    """
+    """Extract embedded PDF text and parse it as a resume."""
     try:
-        import pdfplumber
-    except ImportError as exc:
-        raise RuntimeError("Install pdfplumber to parse PDF resumes.") from exc
+        with PdfReader(BytesIO(content)) as pdf:
+            text_parts = [page.extract_text().strip() for page in pdf.pages]
+    except PdfReadError as exc:
+        raise RuntimeError("Unable to read the PDF resume. Check that the file is valid and unlocked.") from exc
 
-    text_parts: list[str] = []
-    with pdfplumber.open(BytesIO(content)) as pdf:
-        for page in pdf.pages:
-            text_parts.append(page.extract_text() or "")
     return parse_resume_text("\n".join(text_parts))

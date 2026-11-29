@@ -1,13 +1,11 @@
 "use client";
 
-import { BriefcaseBusiness, ChartNoAxesColumnIncreasing, CircleGauge, Sparkles } from "lucide-react";
+import { BriefcaseBusiness, ChartNoAxesColumnIncreasing } from "lucide-react";
 import type { NavSection } from "../lib/types";
 
 const NAV_ITEMS: { id: NavSection; label: string; Icon: React.ElementType }[] = [
   { id: "jobs", label: "Jobs", Icon: BriefcaseBusiness },
-  { id: "match", label: "Match", Icon: CircleGauge },
-  { id: "market", label: "Market", Icon: ChartNoAxesColumnIncreasing },
-  { id: "roadmap", label: "Roadmap", Icon: Sparkles },
+  { id: "market", label: "Search insights", Icon: ChartNoAxesColumnIncreasing },
 ];
 
 interface SidebarProps {
@@ -19,10 +17,9 @@ export default function Sidebar({ active, onNavigate }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label="Primary navigation">
       <div className="brand">
-        <div className="brand-mark">JI</div>
+        <div className="brand-mark" aria-hidden="true">CL</div>
         <div>
-          <strong>Job Intelligence</strong>
-          <span>Data platform</span>
+          <strong>CareerLens</strong>
         </div>
       </div>
 
@@ -40,10 +37,6 @@ export default function Sidebar({ active, onNavigate }: SidebarProps) {
         ))}
       </nav>
 
-      <div className="sidebar-footer">
-        <div className="status-dot" />
-        <span>Backend connected</span>
-      </div>
     </aside>
   );
 }

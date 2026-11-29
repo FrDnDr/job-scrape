@@ -2,11 +2,14 @@
 
 import type {
   AnalyticsResponse,
+  CareerSummary,
   IngestionRequest,
+  JobDiscoveryResponse,
   JobSearchResponse,
   LearningRecommendation,
   MatchResponse,
   ResumeProfile,
+  SearchPreferences,
   SourcesResponse,
   WarehouseJobPosting,
 } from "./types";
@@ -19,8 +22,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
   });
   if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(`API ${path} → ${res.status}: ${text}`);
+    const body = await res.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : `Request failed (${res.status}).`);
   }
   return res.json() as Promise<T>;
 }
@@ -32,8 +35,8 @@ export function fetchSources(): Promise<SourcesResponse> {
 
 // GET /jobs?query=…&source=…&limit=…&remote_only=…&experience_level=…
 export function fetchJobs(
-  query = "data engineer",
-  source = "remoteok",
+  query = "",
+  source = "company",
   limit = 20,
   remoteOnly = false,
   experienceLevel = "",
@@ -46,6 +49,19 @@ export function fetchJobs(
     ...(experienceLevel ? { experience_level: experienceLevel } : {}),
   });
   return request(`/jobs?${params}`);
+}
+
+export function discoverJobs(profile: ResumeProfile, search: SearchPreferences, signal?: AbortSignal): Promise<JobDiscoveryResponse> {
+  const { skills, technologies, years_experience, education_level } = profile;
+  return request("/jobs/discover", {
+    method: "POST",
+    signal,
+    body: JSON.stringify({
+      ...search,
+      limit: 40,
+      profile: { skills, technologies, years_experience, education_level },
+    }),
+  });
 }
 
 // GET /jobs/db?query=…&limit=…  (warehouse DB, not live-scraped)
@@ -62,7 +78,7 @@ export function ingestJobs(payload: IngestionRequest): Promise<JobSearchResponse
 // GET /analytics?query=…&source=…&limit=…
 export function fetchAnalytics(
   query = "data",
-  source = "remoteok",
+  source = "company",
   limit = 50,
 ): Promise<AnalyticsResponse> {
   const params = new URLSearchParams({ query, source, limit: String(limit) });
@@ -94,9 +110,30 @@ export function matchResumeToJob(
   resume_text: string,
   job: WarehouseJobPosting,
 ): Promise<MatchResponse> {
-  return request("/match", {
+  return request("/match?enrich=false", {
     method: "POST",
     body: JSON.stringify({ resume_text, job }),
+  });
+}
+
+export function fetchCareerSummary(
+  profile: ResumeProfile,
+  jobs: WarehouseJobPosting[],
+  topSkills: AnalyticsResponse["top_skills"],
+  signal?: AbortSignal,
+): Promise<CareerSummary> {
+  const { skills, technologies, years_experience, education_level } = profile;
+  const marketSnapshot = topSkills.flatMap(({ skill, count }) =>
+    typeof skill === "string" && typeof count === "number" ? [{ skill, count }] : [],
+  );
+  return request("/match/summary", {
+    method: "POST",
+    signal,
+    body: JSON.stringify({
+      profile: { skills, technologies, years_experience, education_level },
+      jobs,
+      market_snapshot: marketSnapshot,
+    }),
   });
 }
 

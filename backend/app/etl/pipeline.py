@@ -13,7 +13,7 @@ Usage:
 
     db = SessionLocal()
     try:
-        result = run_etl(source="remoteok", query="python", limit=30, db=db)
+        result = run_etl(source="company", query="python", limit=30, db=db)
         print(f"Loaded {result['loaded']} jobs")
     finally:
         db.close()
@@ -50,7 +50,7 @@ def run_etl(
         3. Load     — upsert into PostgreSQL (if db session provided)
 
     Args:
-        source: Source name (e.g. "remoteok", "onlinejobs")
+        source: Source name (e.g. "company", "onlinejobs")
         query:  Search keyword
         limit:  Max jobs to collect
         db:     SQLAlchemy session; if None, Load step is skipped
@@ -111,7 +111,7 @@ if __name__ == "__main__":
 
     from app.services.ingestion.pipeline import SOURCES
     parser = argparse.ArgumentParser(description="CareerLens ETL pipeline")
-    parser.add_argument("--source", default="remoteok", choices=list(SOURCES))
+    parser.add_argument("--source", default="company", choices=list(SOURCES))
     parser.add_argument("--query", default="data engineer")
     parser.add_argument("--limit", type=int, default=20)
     parser.add_argument("--no-db", action="store_true", help="Skip database load step")

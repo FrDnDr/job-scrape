@@ -28,12 +28,14 @@ import logging
 import re
 from datetime import date, datetime
 from typing import Any
+from urllib.parse import urljoin, urlsplit
 
-from app.connectors.base_connector import BaseConnector
+from app.connectors.base_connector import BaseConnector, in_posting_window, posting_timestamp
 from app.preprocessing.job_cleaner import clean_description
 from app.schemas.jobs import RawJobPosting
 
 logger = logging.getLogger(__name__)
+JOB_PATH = re.compile(r"^/jobseekers/job/(?:[^/]+-)?(\d+)/?$")
 
 try:
     from bs4 import BeautifulSoup
@@ -74,10 +76,13 @@ class OnlineJobsConnector(BaseConnector):
             )
 
         jobs: list[RawJobPosting] = []
+        seen_ids: set[str] = set()
         page = 1
         remote_only = filters.get("remote_only", False)
         experience_level = str(filters.get("experience_level", "")).lower()
         employment_type = str(filters.get("employment_type", "")).lower()
+        cutoff = filters.get("posted_since")
+        as_of = filters.get("posted_until") or datetime.now().astimezone()
         params = self._build_search_params(query, employment_type)
 
         while len(jobs) < limit and page <= self.max_pages:
@@ -93,6 +98,8 @@ class OnlineJobsConnector(BaseConnector):
                 logger.warning(
                     "[onlinejobs] Failed fetching page %d for '%s': %s", page, query, exc
                 )
+                if page == 1:
+                    raise RuntimeError("OnlineJobs.ph is temporarily unavailable.") from exc
                 break
 
             page_jobs = self._parse_page(response.text, query)
@@ -104,6 +111,10 @@ class OnlineJobsConnector(BaseConnector):
             for job in page_jobs:
                 if len(jobs) >= limit:
                     break
+                if job.source_job_id in seen_ids:
+                    continue
+                if not in_posting_window(job.posted_at, job.posted_timestamp, cutoff, as_of):
+                    continue
 
                 desc_lower = job.description.lower()
                 title_lower = job.title.lower()
@@ -122,6 +133,7 @@ class OnlineJobsConnector(BaseConnector):
                         continue
 
                 jobs.append(job)
+                seen_ids.add(job.source_job_id)
 
             page += 1
             if page <= self.max_pages and len(jobs) < limit:
@@ -155,77 +167,30 @@ class OnlineJobsConnector(BaseConnector):
         soup = BeautifulSoup(html, "html.parser")
         jobs: list[RawJobPosting] = []
 
-        # OnlineJobs.ph job listings are in <div class="job-post-details"> cards
-        # or similar containers — we try multiple selectors for resilience.
-        cards = (
-            soup.select("div.job-post-details")
-            or soup.select("div[class*='job-post']")
-            or soup.select("article[class*='job']")
-            or soup.select("div.job-item")
-        )
+        wrapped_cards = soup.select(".results > a[href*='/jobseekers/job/']")
+        if wrapped_cards:
+            cards = [(link.select_one(".latest-job-post") or link, link) for link in wrapped_cards]
+        else:
+            legacy_cards = soup.select("div[class*='job-post'], article[class*='job'], div.job-item")
+            cards = [(card, card.select_one("a[href*='/jobseekers/job/']")) for card in legacy_cards]
+            if not cards:
+                cards = [(link, link) for link in soup.select("a[href*='/jobseekers/job/']")]
 
-        if not cards:
-            # Fallback: look for any anchor with href containing /jobseekers/job/
-            links = soup.select("a[href*='/jobseekers/job/']")
-            if not links:
-                logger.debug("[onlinejobs] No job cards found on page.")
-                return []
-            # Build minimal records from link text
-            seen: set[str] = set()
-            for link in links:
-                href = link.get("href", "")
-                # Extract job ID from URL like /jobseekers/job/12345
-                match = re.search(r"/jobseekers/job/(\d+)", href)
-                if not match:
+        seen: set[str] = set()
+        for card, link in cards:
+            try:
+                if not link:
+                    continue
+
+                title = (card.select_one("h2, h3, h4, h5, h6, .job-title") or link).get_text(" ", strip=True)
+                full_url = urljoin(self.base_url, link["href"])
+                url = urlsplit(full_url)
+                match = JOB_PATH.fullmatch(url.path)
+                if not title or not match or url.hostname not in ("onlinejobs.ph", "www.onlinejobs.ph"):
                     continue
                 job_id = match.group(1)
                 if job_id in seen:
                     continue
-                seen.add(job_id)
-
-                title = link.get_text(strip=True) or "Job Opportunity"
-                full_url = (
-                    href if href.startswith("http")
-                    else f"https://www.onlinejobs.ph{href}"
-                )
-                jobs.append(
-                    RawJobPosting(
-                        source=self.source_name,
-                        source_job_id=job_id,
-                        url=full_url,
-                        title=title,
-                        company="OnlineJobs.ph Employer",
-                        skills=[],
-                        salary=None,
-                        location="Philippines (Remote)",
-                        description=title,
-                    )
-                )
-            return jobs
-
-        # Full card parsing
-        for card in cards:
-            try:
-                # Title
-                title_el = (
-                    card.select_one("h2 a")
-                    or card.select_one("h3 a")
-                    or card.select_one("h4 a")
-                    or card.select_one("a.job-title")
-                    or card.select_one("[class*='title'] a")
-                    or card.select_one("a")
-                )
-                if not title_el:
-                    continue
-
-                title = title_el.get_text(strip=True)
-                href = title_el.get("href", "")
-                match = re.search(r"/jobseekers/job/(\d+)", href)
-                job_id = match.group(1) if match else re.sub(r"\W+", "-", title.lower())[:40]
-                full_url = (
-                    href if href.startswith("http")
-                    else f"https://www.onlinejobs.ph{href}"
-                )
 
                 # Company
                 company_el = (
@@ -233,7 +198,7 @@ class OnlineJobsConnector(BaseConnector):
                     or card.select_one("[class*='employer']")
                     or card.select_one("span.employer")
                 )
-                company = company_el.get_text(strip=True) if company_el else "Philippine Employer"
+                company = company_el.get_text(strip=True) if company_el else "Unknown employer"
 
                 # Description
                 desc_el = (
@@ -250,12 +215,12 @@ class OnlineJobsConnector(BaseConnector):
                 description = clean_description(" ".join([desc_text, *meta_texts]))
 
                 # Salary
-                salary_el = card.select_one("[class*='salary']") or card.select_one("[class*='pay']")
+                salary_el = card.select_one("[class*='salary'], [class*='pay'], .rate")
                 salary = salary_el.get_text(strip=True) if salary_el else None
 
                 # Location / tags
                 location_el = card.select_one("[class*='location']") or card.select_one("[class*='place']")
-                location = location_el.get_text(strip=True) if location_el else "Philippines"
+                location = location_el.get_text(strip=True) if location_el else None
 
                 # Skills from tag pills
                 skill_els = card.select("[class*='skill']") or card.select("[class*='tag']")
@@ -263,7 +228,7 @@ class OnlineJobsConnector(BaseConnector):
                 if skills:
                     skills = list(dict.fromkeys(skills))
 
-                posted_at = self._extract_posted_at(card.get_text(" ", strip=True))
+                posted_at, timestamp = self._extract_posted_at(card.get_text(" ", strip=True))
 
                 jobs.append(
                     RawJobPosting(
@@ -276,28 +241,43 @@ class OnlineJobsConnector(BaseConnector):
                         salary=salary,
                         location=location,
                         posted_at=posted_at,
+                        posted_timestamp=timestamp,
                         description=description or title,
                     )
                 )
+                seen.add(job_id)
             except Exception as exc:
                 logger.debug("[onlinejobs] Skipping malformed card: %s", exc)
                 continue
 
         return jobs
 
-    def _extract_posted_at(self, text: str) -> date | None:
-        """Extract common OnlineJobs.ph posted-date text when present."""
+    def _extract_posted_at(self, text: str) -> tuple[date | None, datetime | None]:
+        """Read the posting date and interpret unzoned listing times as Philippine time."""
+        iso_date = re.search(
+            r"\bPosted on\s+(\d{4}-\d{2}-\d{2})\b(?:[ T](\d{2}:\d{2}:\d{2})(Z|[+-]\d{2}:\d{2})?)?",
+            text,
+            re.I,
+        )
+        if iso_date:
+            day, clock, zone = iso_date.groups()
+            try:
+                posted_at = date.fromisoformat(day)
+            except ValueError:
+                return None, None
+            timestamp = posting_timestamp(f"{day}T{clock}{zone or '+08:00'}") if clock else None
+            return posted_at, timestamp
         match = re.search(
-            r"(?:posted\s+(?:on\s+)?)?([A-Z][a-z]{2,8}\s+\d{1,2},\s+\d{4})",
+            r"\bPosted\s+(?:on\s+)?([A-Z][a-z]{2,8}\s+\d{1,2},\s+\d{4})",
             text,
             re.I,
         )
         if not match:
-            return None
+            return None, None
 
         for fmt in ("%b %d, %Y", "%B %d, %Y"):
             try:
-                return datetime.strptime(match.group(1), fmt).date()
+                return datetime.strptime(match.group(1), fmt).date(), None
             except ValueError:
                 continue
-        return None
+        return None, None

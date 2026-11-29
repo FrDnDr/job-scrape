@@ -2,7 +2,7 @@
 etl package — Standalone ETL pipeline runnable independently.
 
 Run the full pipeline:
-    python -m app.etl.pipeline --source remoteok --query "data engineer" --limit 20
+    python -m app.etl.pipeline --source company --query "data engineer" --limit 20
 
 This module orchestrates:
     1. Collect — fetch raw jobs from a source connector

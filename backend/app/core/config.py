@@ -33,15 +33,17 @@ class Settings:
         )
         self.openrouter_model = os.getenv(
             "OPENROUTER_MODEL",
-            dotenv.get("OPENROUTER_MODEL", "deepseek/deepseek-chat"),
+            dotenv.get("OPENROUTER_MODEL", "google/gemma-4-26b-a4b-it:free"),
         )
         self.allowed_origins_raw = os.getenv(
             "ALLOWED_ORIGINS",
             dotenv.get("ALLOWED_ORIGINS", "http://localhost:3000"),
         )
-        self.remoteok_user_agent = os.getenv(
-            "REMOTEOK_USER_AGENT",
-            dotenv.get("REMOTEOK_USER_AGENT", "CareerLens/1.0"),
+        self.serpapi_api_key = os.getenv(
+            "SERPAPI_API_KEY", dotenv.get("SERPAPI_API_KEY", ""),
+        )
+        self.company_job_boards = os.getenv(
+            "COMPANY_JOB_BOARDS", dotenv.get("COMPANY_JOB_BOARDS", "notion:Notion,linear:Linear,ramp:Ramp"),
         )
         self.onlinejobs_user_agent = os.getenv(
             "ONLINEJOBS_USER_AGENT",

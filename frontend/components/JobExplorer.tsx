@@ -1,268 +1,145 @@
 "use client";
 
-import { ArrowUpDown, Filter, Search, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { boardSearchUrl, JOB_SOURCES, postingWindowLabel } from "../lib/job-search";
+import type { JobSource, MatchResponse, SearchPreferences, WarehouseJobPosting } from "../lib/types";
 import JobCard, { formatSalary } from "./JobCard";
-import type { IngestionRequest, JobSource, WarehouseJobPosting } from "../lib/types";
+import JobSearchFields from "./JobSearchFields";
 
 interface JobExplorerProps {
   jobs: WarehouseJobPosting[];
-  matchScores?: Record<string, number>;
-  activeSource?: JobSource;
-  onSourceChange?: (source: JobSource) => void;
-  onSearch?: (opts: Partial<IngestionRequest>) => void;
-  loading?: boolean;
+  matches: Record<string, MatchResponse>;
+  search: SearchPreferences;
+  onSearch: (search: SearchPreferences) => void;
+  loading: boolean;
+  error?: string;
+  children?: ReactNode;
 }
 
-const SOURCE_LABELS: Record<JobSource, string> = {
-  remoteok: "RemoteOK",
-  onlinejobs: "OnlineJobs.ph",
-};
+export default function JobExplorer({ jobs, matches, search, onSearch, loading, error, children }: JobExplorerProps) {
+  const [draft, setDraft] = useState(search);
+  const [sortBy, setSortBy] = useState<"match" | "newest">("match");
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
 
-export default function JobExplorer({
-  jobs,
-  matchScores = {},
-  activeSource = "remoteok",
-  onSourceChange,
-  onSearch,
-  loading = false,
-}: JobExplorerProps) {
-  const [query, setQuery] = useState("");
-  const [saved, setSaved] = useState<Set<string>>(new Set());
-  const [sortBy, setSortBy] = useState<"default" | "salary" | "match">("default");
-  const [selected, setSelected] = useState<WarehouseJobPosting | null>(null);
-  const [showFilters, setShowFilters] = useState(false);
+  const jobKey = (job: WarehouseJobPosting) => `${job.source}:${job.source_job_id}`;
+  const selected = jobs.find((job) => jobKey(job) === selectedKey);
+  const match = selected && matches[selected.source_job_id];
+  const boardUrl = boardSearchUrl(search);
+  const sorted = sortBy === "newest"
+    ? [...jobs].sort((a, b) => (b.posted_at ?? "").localeCompare(a.posted_at ?? ""))
+    : jobs;
 
-  // Filter state
-  const [remoteOnly, setRemoteOnly] = useState(false);
-  const [experienceLevel, setExperienceLevel] = useState<"" | "junior" | "mid" | "senior">("");
-  const [employmentType, setEmploymentType] = useState<"" | "full-time" | "part-time" | "contract" | "freelance">("");
+  useEffect(() => {
+    if (selected && !dialog.current?.open) dialog.current?.showModal();
+    if (!selected && dialog.current?.open) dialog.current.close();
+  }, [selected]);
 
-  const toggleSave = (id: string) =>
-    setSaved((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-
-  const cycleSort = () =>
-    setSortBy((s) => (s === "default" ? "salary" : s === "salary" ? "match" : "default"));
-
-  const handleSearch = () => {
-    onSearch?.({
-      source: activeSource,
-      query: query || "data engineer",
-      remote_only: remoteOnly,
-      experience_level: experienceLevel,
-      employment_type: employmentType,
-    });
-  };
-
-  const handleSourceChange = (src: JobSource) => {
-    onSourceChange?.(src);
-    onSearch?.({ source: src, query: query || "data engineer" });
-  };
-
-  const filtered = jobs
-    .filter((j) => {
-      if (!query) return true;
-      const q = query.toLowerCase();
-      return (
-        j.title.toLowerCase().includes(q) ||
-        j.company.toLowerCase().includes(q) ||
-        j.description.toLowerCase().includes(q) ||
-        j.skills.some((s) => s.toLowerCase().includes(q))
-      );
-    })
-    .sort((a, b) => {
-      if (sortBy === "salary") return (b.salary_max ?? 0) - (a.salary_max ?? 0);
-      if (sortBy === "match") {
-        const sa = matchScores[a.source_job_id] ?? 0;
-        const sb = matchScores[b.source_job_id] ?? 0;
-        return sb - sa;
-      }
-      return 0;
-    });
-
-  const activeFiltersCount = [remoteOnly, !!experienceLevel, !!employmentType].filter(Boolean).length;
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSelectedKey(null);
+    onSearch({ ...draft, query: draft.query.trim() });
+  }
 
   return (
-    <div className="panel job-panel">
-      {/* Toolbar */}
-      <div className="toolbar">
-        {/* Source selector */}
-        <div className="source-selector">
-          {(Object.keys(SOURCE_LABELS) as JobSource[]).map((src) => (
-            <button
-              key={src}
-              className={`source-tab ${activeSource === src ? "active" : ""}`}
-              onClick={() => handleSourceChange(src)}
-              disabled={loading}
-            >
-              {SOURCE_LABELS[src]}
-            </button>
-          ))}
-        </div>
-
-        <label className="search-label">
-          <Search size={16} className="search-icon" />
-          <input
-            className="search-input"
-            placeholder="Search title, company, or skill…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-            aria-label="Search jobs"
-          />
-          {query && (
-            <button
-              className="search-clear"
-              onClick={() => setQuery("")}
-              aria-label="Clear search"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </label>
-
-        <button
-          className={`icon-btn ${showFilters ? "active" : ""}`}
-          title="Filters"
-          aria-label="Toggle filters"
-          onClick={() => setShowFilters((v) => !v)}
-        >
-          <Filter size={16} />
-          {activeFiltersCount > 0 && (
-            <span className="filter-badge">{activeFiltersCount}</span>
-          )}
-        </button>
-
-        <button
-          className="icon-btn"
-          title={`Sort: ${sortBy}`}
-          aria-label="Toggle sort"
-          onClick={cycleSort}
-        >
-          <ArrowUpDown size={16} />
-        </button>
-      </div>
-
-      {/* Filter panel */}
-      {showFilters && (
-        <div className="filter-panel">
-          <div className="filter-row">
-            <label className="filter-field">
-              <span className="filter-label">Experience</span>
-              <select
-                className="select select-sm"
-                value={experienceLevel}
-                onChange={(e) => setExperienceLevel(e.target.value as typeof experienceLevel)}
-              >
-                <option value="">Any level</option>
-                <option value="junior">Junior</option>
-                <option value="mid">Mid-level</option>
-                <option value="senior">Senior</option>
-              </select>
-            </label>
-
-            <label className="filter-field">
-              <span className="filter-label">Type</span>
-              <select
-                className="select select-sm"
-                value={employmentType}
-                onChange={(e) => setEmploymentType(e.target.value as typeof employmentType)}
-              >
-                <option value="">Any type</option>
-                <option value="full-time">Full-time</option>
-                <option value="part-time">Part-time</option>
-                <option value="contract">Contract</option>
-                <option value="freelance">Freelance</option>
-              </select>
-            </label>
-
-            <label className="filter-toggle">
-              <input
-                type="checkbox"
-                checked={remoteOnly}
-                onChange={(e) => setRemoteOnly(e.target.checked)}
-              />
-              <span>Remote only</span>
-            </label>
-
-            <button className="primary-sm" onClick={handleSearch} disabled={loading}>
-              {loading ? "Searching…" : "Apply & Search"}
-            </button>
-          </div>
-        </div>
-      )}
-
+    <section className="panel job-panel">
       <div className="panel-header">
-        <h2>Job Explorer</h2>
-        <span>
-          {loading ? (
-            <span className="loading-dots">Fetching live jobs…</span>
-          ) : (
-            `${filtered.length} roles from ${SOURCE_LABELS[activeSource]}`
-          )}
-        </span>
+        <h2>Matching jobs</h2>
+        {!loading && !error && <span>{jobs.length} listings · {postingWindowLabel(search.posted_within_days)}</span>}
       </div>
+      <form className="job-search-form" onSubmit={submit}>
+        <JobSearchFields value={draft} onChange={setDraft} />
+        <div className="job-search-actions">
+          <button className="primary" type="submit" disabled={loading}>
+            {loading ? "Finding listings…" : "Search"}
+          </button>
+          {jobs.length > 0 && (
+            <label className="field-label">
+              Sort by
+              <select className="select" value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}>
+                <option value="match">Best match</option>
+                <option value="newest">Newest</option>
+              </select>
+            </label>
+          )}
+        </div>
+      </form>
+
+      {children}
 
       <div className="job-list">
         {loading ? (
-          <div className="skeleton-stack">
-            <div className="skeleton" />
-            <div className="skeleton" />
-            <div className="skeleton short" />
+          <p className="empty-state" role="status">Retrieving listings from {JOB_SOURCES[search.source]}…</p>
+        ) : error ? (
+          <div className="job-search-message">
+            <p className="error-banner" role="alert">{error}</p>
+            <button className="link-btn" onClick={() => onSearch(search)}>Retry search</button>
           </div>
-        ) : filtered.length === 0 ? (
-          <p className="empty-state">
-            No jobs found.{" "}
-            <button className="link-btn" onClick={handleSearch}>
-              Try a broader search
-            </button>
-          </p>
+        ) : sorted.length === 0 ? (
+          <p className="empty-state" role="status">No dated listings match this search. Try a wider date range or a broader keyword.</p>
         ) : (
-          filtered.map((job) => (
-            <JobCard
-              key={job.source_job_id}
-              job={job}
-              matchScore={matchScores[job.source_job_id]}
-              saved={saved.has(job.source_job_id)}
-              onSave={() => toggleSave(job.source_job_id)}
-              onClick={() => setSelected(job === selected ? null : job)}
-            />
-          ))
+          sorted.map((job) => {
+            const id = jobKey(job);
+            return (
+              <JobCard
+                key={id}
+                job={job}
+                matchScore={matches[job.source_job_id]?.match_score}
+                onClick={() => setSelectedKey(id)}
+              />
+            );
+          })
         )}
       </div>
+      {!loading && boardUrl && (
+        <a className="apply-link job-board-link" href={boardUrl} target="_blank" rel="noreferrer">
+          Search on {JOB_SOURCES[search.source]} ↗
+        </a>
+      )}
 
-      {/* Detail drawer */}
-      {selected && (
-        <div className="job-detail-overlay" onClick={() => setSelected(null)}>
-          <div className="job-detail" onClick={(e) => e.stopPropagation()}>
-            <button className="close-btn" onClick={() => setSelected(null)} aria-label="Close">
-              ✕
-            </button>
-            <div className="job-detail-source">{SOURCE_LABELS[selected.source as JobSource] ?? selected.source}</div>
-            <h2>{selected.title}</h2>
+      <dialog
+        className="job-detail"
+        ref={dialog}
+        aria-labelledby="job-detail-title"
+        onClose={() => setSelectedKey(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        {selected && (
+          <div className="job-detail-content">
+            <form method="dialog">
+              <button className="close-btn" aria-label="Close job details">✕</button>
+            </form>
+            <div className="job-detail-source">{JOB_SOURCES[selected.source as JobSource] ?? selected.source}</div>
+            <h2 id="job-detail-title">{selected.title}</h2>
             <p className="job-detail-company">{selected.company}</p>
             <p className="job-detail-location">{selected.location}</p>
             <p className="job-detail-salary">{formatSalary(selected)}</p>
-            <div className="skill-row" style={{ marginBottom: 16 }}>
-              {selected.skills.map((s) => (
-                <span key={s} className="skill-chip">
-                  {s}
-                </span>
-              ))}
+            {match && (
+              <section className="match-results" aria-label="Résumé match">
+                <p><strong>{match.match_score}% match</strong> · {match.skill_overlap.toFixed(0)}% skill overlap</p>
+                <div className="match-grid">
+                  <div className="match-section strengths">
+                    <h3>Strengths ({match.strengths.length})</h3>
+                    <ul>{match.strengths.map((skill) => <li key={skill}>{skill}</li>)}</ul>
+                  </div>
+                  <div className="match-section gaps">
+                    <h3>Skill gaps ({match.missing_skills.length})</h3>
+                    <ul>{match.missing_skills.map((skill) => <li key={skill}>{skill}</li>)}</ul>
+                  </div>
+                </div>
+                <p>{match.recommendation}</p>
+              </section>
+            )}
+            {selected.url && <a className="apply-link" href={selected.url} target="_blank" rel="noreferrer">Apply ↗</a>}
+            <div className="skill-row">
+              {selected.skills.map((skill) => <span key={skill} className="skill-chip">{skill}</span>)}
             </div>
             <p className="job-detail-desc">{selected.description}</p>
-            {selected.url && (
-              <a className="apply-link" href={selected.url} target="_blank" rel="noreferrer">
-                Apply ↗
-              </a>
-            )}
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </dialog>
+    </section>
   );
 }
