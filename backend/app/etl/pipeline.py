@@ -9,9 +9,9 @@ Usage:
 
     # Programmatically
     from app.etl.pipeline import run_etl
-    from app.db.session import SessionLocal
+    from app.db.session import open_session
 
-    db = SessionLocal()
+    db = open_session()
     try:
         result = run_etl(source="company", query="python", limit=30, db=db)
         print(f"Loaded {result['loaded']} jobs")
@@ -102,7 +102,7 @@ def run_etl(
 
 if __name__ == "__main__":
     import json
-    from app.db.session import SessionLocal
+    from app.db.session import open_session
 
     logging.basicConfig(
         level=logging.INFO,
@@ -125,7 +125,7 @@ if __name__ == "__main__":
     if args.experience_level:
         filters["experience_level"] = args.experience_level
 
-    db = None if args.no_db else SessionLocal()
+    db = None if args.no_db else open_session()
     try:
         result = run_etl(
             source=args.source,

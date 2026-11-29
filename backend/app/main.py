@@ -1,19 +1,8 @@
-from contextlib import asynccontextmanager
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router
 from app.core.config import settings
-from app.db.session import engine
-from app.models.warehouse import Base
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Create all tables on startup if they don't exist yet
-    Base.metadata.create_all(bind=engine)
-    yield
 
 
 app = FastAPI(
@@ -23,7 +12,6 @@ app = FastAPI(
         "Modular job ingestion, ETL, analytics, and AI resume matching platform. "
         "Real job data only — no synthetic datasets."
     ),
-    lifespan=lifespan,
 )
 
 app.add_middleware(

@@ -35,6 +35,11 @@ class Settings:
             "OPENROUTER_MODEL",
             dotenv.get("OPENROUTER_MODEL", "google/gemma-4-26b-a4b-it:free"),
         )
+        self.neon_ai_url = os.getenv("NEON_AI_GATEWAY_BASE_URL", dotenv.get("NEON_AI_GATEWAY_BASE_URL"))
+        self.neon_ai_token = os.getenv("NEON_AI_GATEWAY_TOKEN", dotenv.get("NEON_AI_GATEWAY_TOKEN"))
+        self.neon_ai_model = os.getenv(
+            "NEON_AI_MODEL", dotenv.get("NEON_AI_MODEL", "gemini-3-flash"),
+        )
         self.allowed_origins_raw = os.getenv(
             "ALLOWED_ORIGINS",
             dotenv.get("ALLOWED_ORIGINS", "http://localhost:3000"),
@@ -56,6 +61,10 @@ class Settings:
                 ),
             ),
         )
+
+    @property
+    def ai_configured(self) -> bool:
+        return bool((self.neon_ai_url and self.neon_ai_token) or self.openrouter_api_key)
 
     @property
     def allowed_origins(self) -> list[str]:

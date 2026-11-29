@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 .vercel/
+/.local/
 .venv/
 backend/.venv/
 backend/.venv-check/
@@ -21,3 +22,4 @@ frontend/node_modules/
 .DS_Store
 
 # docker-compose.yml
+.neon
