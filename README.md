@@ -120,6 +120,18 @@ Full interactive docs at http://localhost:8000/docs
 
 ---
 
+## Deploy with Vercel Services
+
+Create or link one Vercel project with the repository root as its Root Directory and **Services** as its Framework Preset. Set `DATABASE_URL` in the Vercel project to a reachable PostgreSQL connection using the `postgresql+psycopg://` scheme. Configure `OPENROUTER_API_KEY` to enable AI features.
+
+The public Next.js service serves the dashboard at `/` and forwards supported `/api/*` requests to the internal FastAPI service. Vercel injects `BACKEND_URL` into the Next.js runtime. Leave `NEXT_PUBLIC_API_URL` unset on Vercel so the browser uses the same-origin API. The proxy excludes warehouse ingestion and FastAPI documentation.
+
+For local testing, run `npx --yes vercel@latest dev --local` from the repository root with a reachable local database configured through `DATABASE_URL`. Open the URL printed by the CLI and request `/api/health` to check both services.
+
+The **Vercel Services** GitHub Actions workflow runs tests and a frontend build on pull requests. Add `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` as GitHub Actions secrets to enable deployments. Once the workflow exists on the default branch, run it manually for a preview. Production runs require the production input and the `master` branch.
+
+---
+
 ## Data Warehouse Schema
 
 ```sql

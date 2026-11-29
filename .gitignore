@@ -1,4 +1,6 @@
 .env
+.env.local
+.vercel/
 .venv/
 backend/.venv/
 backend/.venv-check/
