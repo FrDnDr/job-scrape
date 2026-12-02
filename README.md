@@ -1,8 +1,8 @@
 # CareerLens — AI-Powered Job Intelligence Platform
 
-A full-stack data engineering platform that continuously collects **real job postings** from supported job boards, processes and warehouses the data, analyzes labor market trends, and evaluates candidate-job compatibility using AI-powered resume matching.
+CareerLens is an AI job-matching app built with FastAPI, PostgreSQL, and Next.js. It ingests live job postings into a PostgreSQL star schema and ranks listings against an uploaded or pasted résumé using scores based on skills, experience, and education. OpenRouter powers optional LLM fit assessments and career summaries.
 
-> **No dummy data. No synthetic datasets.** All insights originate from live job data collected through configurable scraping pipelines.
+- **Model output validation.** The API validates the model’s JSON with Pydantic and checks that recommended jobs, scores, and skill-gap counts match the scored listings. If validation fails, the dashboard keeps its ranked results and lets the user retry the summary. The single-job match endpoint falls back to its local score if AI enrichment fails.
 
 ---
 
@@ -54,9 +54,18 @@ Analytics Dashboard         ←── Next.js frontend + Recharts
 
 ## Quick Start
 
+### Use the dashboard
+
+After starting the app with one of the setups below, open <http://localhost:3000>.
+
+1. Upload a text-based PDF or TXT résumé, or paste your résumé text. Review the detected skills and confirm your years of experience.
+2. Enter a role or keyword, select a job source and posting window, then click **Find matching jobs**. Company career boards work without a SerpApi key.
+3. Open a listing to see its match score, strengths, and skill gaps. Click **Apply** to visit the original posting when a link is available.
+4. With an AI provider configured, click **Generate AI summary** for application priorities and recurring skill gaps.
+
 ### Run without Docker
 
-Use Python 3.12 or newer and Node.js 22.13+ or 24+. Keep your OpenRouter key in the root `.env` file.
+Use Python 3.12 or newer and Node.js 22.13+ or 24+. For optional AI features, copy `.env.example` to the root `.env` file and set `OPENROUTER_API_KEY`.
 
 ```bash
 python3 -m venv .venv
@@ -71,7 +80,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. Add a résumé, confirm years of experience, and choose the last 24 hours, 7 days, 14 days, 21 days, or 30 days. The dashboard ranks real listings and offers an optional AI summary. Live search and résumé matching work without PostgreSQL. To use the warehouse, set a reachable `DATABASE_URL`.
+Live search and résumé matching work without PostgreSQL. To use the warehouse, set a reachable `DATABASE_URL`.
 
 For a local warehouse without Docker, run the following from the repository root. The first warehouse request creates the SQLite file in the ignored `.local/` directory.
 
@@ -93,15 +102,15 @@ On Vercel, configure the Neon runtime variables in the target environment before
 
 ### Prerequisites
 - Docker + Docker Compose
-- OpenRouter API key for career summaries
+- OpenRouter API key for optional AI features
 
 ### 1. Configure environment
 
 ```bash
 cp .env.example .env
 # Edit .env and set:
-#   OPENROUTER_API_KEY=your_key_here
 #   POSTGRES_PASSWORD=your_secure_password
+#   OPENROUTER_API_KEY=your_key_here  # optional
 ```
 
 ### 2. Start the platform
@@ -199,7 +208,7 @@ fact_resume_match  (id, job_posting_id, candidate_name,
 
 CareerLens uses Neon AI Gateway when its URL and token are configured. The default Neon model is `gemini-3-flash`, which can be overridden with `NEON_AI_MODEL`. Generating summaries requires AI Gateway credits. When Neon AI variables are unset, CareerLens uses `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
 
-CareerLens scores the current search results locally and sends the structured candidate profile, scored postings, and available market skill counts to OpenRouter. The API validates the six-section JSON response, including job identities, scores, and recurring gap counts. The selected job's local score is available even when the summary request fails.
+When you request a career summary, CareerLens sends the structured candidate profile, locally scored postings, and available market skill counts to the configured AI provider.
 
 ---
 
